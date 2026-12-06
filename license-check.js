@@ -1,7 +1,16 @@
 /*
-  Unimportant Theme | License Gate v1.0.0
+  Unimportant Theme | License Gate v2.0.0
   Owner: arsoporte.com
   يُستدعى في إصداري Pro وPremium فقط. يحدّد كل إصدار مستواه عبر window.UM_EDITION.
+
+  التغيير عن v1:
+  - الخادم (الـ Worker) أصبح يتحقّق من ترويسة Origin الحقيقية بدل الاعتماد فقط على
+    قيمة ?domain= المُرسَلة من هذه الصفحة، ويُعيد رمزًا موقّعًا (HMAC) قصير العمر.
+  - هذا الملف يحفظ الرمز ويكشفه عبر window.Unimportant.token و
+    window.Unimportant.loadModule(name, minTier) لاستخدامه لاحقًا من أي ميزة
+    تُخدَّم من الخادم (بدل أن تُكتب كل ميزة مدفوعة داخل القالب نفسه).
+  - فلسفة الفشل لم تتغيّر: تعطّل الشبكة/الخادم لا يُغلق الصفحة (حالة "unverified")؛
+    فقط رفض صريح من الخادم (نطاق غير مرخّص فعليًا) يُظهر رسالة الترخيص.
 */
 (function () {
   "use strict";
@@ -11,7 +20,7 @@
   var WORKER = "https://unimportant-license-api.medelinor.workers.dev/";
   var BUY_URL = "https://www.arsoporte.com/"; /* احتياطي: الرابط الفعلي يأتي من الـ Worker */
   var RANK = { free: 0, pro: 1, premium: 2 };
-  var KEY = "um_lic_v1";
+  var KEY = "um_lic_v2";
   var FRESH_MS = 24 * 3600 * 1000;      /* ترخيص محفوظ حديث: يُعتمد فورًا ويُجدَّد بالخلفية */
   var GRACE_MS = 7 * 24 * 3600 * 1000;  /* مهلة السماح عند تعذّر الاتصال */
   var TIMEOUT_MS = 3500;
@@ -29,16 +38,18 @@
     } catch (e) {}
     return null;
   }
-  function writeCache(tier) {
-    try { w.localStorage.setItem(KEY, JSON.stringify({ h: host, t: tier, ts: Date.now() })); } catch (e) {}
+  function writeCache(tier, token) {
+    try { w.localStorage.setItem(KEY, JSON.stringify({ h: host, t: tier, tok: token || null, ts: Date.now() })); } catch (e) {}
   }
   function clearCache() { try { w.localStorage.removeItem(KEY); } catch (e) {} }
 
-  function grant(tier) {
+  function grant(tier, token) {
     done = true;
     w.Unimportant = w.Unimportant || {};
     w.Unimportant.tier = tier;
+    w.Unimportant.token = token || null;
     w.Unimportant.edition = need === 2 ? "premium" : "pro";
+    w.Unimportant.loadModule = loadModule;
     html.setAttribute("data-license-tier", tier);
     html.classList.add("um-ok");
     var ev;
@@ -60,12 +71,12 @@
       "</div>";
   }
 
-  /* تعذّر التحقق (شبكة/خادم): لا نعطّل موقعًا قد يكون مرخّصًا */
+  /* تعذّر التحقّق (شبكة/خادم): لا نعطّل موقعًا قد يكون مرخّصًا */
   function onFailure(background) {
     if (background || done) { return; }
     var c = readCache();
-    if (c && RANK[c.t] >= need && Date.now() - c.ts < GRACE_MS) { grant(c.t); }
-    else { grant("unverified"); }
+    if (c && RANK[c.t] >= need && Date.now() - c.ts < GRACE_MS) { grant(c.t, c.tok); }
+    else { grant("unverified", null); }
   }
 
   function verify(background) {
@@ -81,17 +92,38 @@
         clearTimeout(timer);
         var tier = j && j.tier;
         if (RANK[tier] === undefined) { throw new Error("license"); }
-        writeCache(tier);
-        if (RANK[tier] >= need) { if (!done) { grant(tier); } }
-        else { lock(j.buy); }
+        if (RANK[tier] >= need) {
+          writeCache(tier, j.token);
+          if (!done) { grant(tier, j.token); }
+        } else {
+          /* رفض صريح من الخادم لهذا النطاق: هذه ليست حالة تعطّل، بل ترخيص غير كافٍ فعليًا */
+          lock(j.buy);
+        }
       })
       .catch(function () { clearTimeout(timer); onFailure(background); });
   }
 
+  /* تحميل ميزة واحدة مخدومة من الخادم، فقط إن وُجد رمز صالح لهذه الجلسة */
+  function loadModule(name, minTier) {
+    var tok = w.Unimportant && w.Unimportant.token;
+    if (!tok || !name) { return Promise.resolve(false); }
+    var url = WORKER + "module?name=" + encodeURIComponent(name) +
+      "&token=" + encodeURIComponent(tok) +
+      "&min=" + encodeURIComponent(minTier || "pro");
+    return fetch(url, { cache: "no-store" })
+      .then(function (r) { if (!r.ok) { throw new Error("module"); } return r.text(); })
+      .then(function (code) {
+        var s = d.createElement("script");
+        s.textContent = code;
+        d.body.appendChild(s);
+        return true;
+      })
+      .catch(function () { return false; });
+  }
 
   var c = readCache();
   if (c && RANK[c.t] >= need && Date.now() - c.ts < FRESH_MS) {
-    grant(c.t);
+    grant(c.t, c.tok);
     verify(true);
   } else {
     verify(false);
