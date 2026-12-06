@@ -88,8 +88,6 @@
       .catch(function () { clearTimeout(timer); onFailure(background); });
   }
 
-  /* مواقع المعاينة داخل بلوجر */
-  if (/(^|\.)blogger\.com$/.test(host)) { grant("preview"); return; }
 
   var c = readCache();
   if (c && RANK[c.t] >= need && Date.now() - c.ts < FRESH_MS) {
