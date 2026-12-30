@@ -18,7 +18,7 @@
   if (!d.body || d.body.id === "layout") { return; }
 
   var WORKER = "https://unimportant-license-api.medelinor.workers.dev/";
-  var BUY_URL = "https://www.arsoporte.com/"; /* احتياطي: الرابط الفعلي يأتي من الـ Worker */
+  var BUY_URL = "https://unimportant.arsoporte.com/p/store.html"; /* احتياطي: الرابط الفعلي يأتي من الـ Worker */
   var RANK = { free: 0, pro: 1, premium: 2 };
   var KEY = "um_lic_v2";
   var FRESH_MS = 24 * 3600 * 1000;      /* ترخيص محفوظ حديث: يُعتمد فورًا ويُجدَّد بالخلفية */
@@ -66,7 +66,7 @@
     d.body.innerHTML =
       '<div style="visibility:visible;max-width:520px;margin:12vh auto;padding:32px 24px;text-align:center;font:16px/2 Tahoma,Arial,sans-serif;direction:rtl">' +
       '<h1 style="font-size:22px;margin:0 0 8px">هذا الإصدار غير مرخّص لهذا النطاق</h1>' +
-      '<p style="margin:0 0 20px">لاستخدام قالب «غير مهم» على هذا الموقع يلزم الحصول على ترخيص.</p>' +
+      '<p style="margin:0 0 20px">لاستخدام قالب “غير مهم” على هذا الموقع يلزم الحصول على ترخيص.</p>' +
       '<a href="' + url.replace(/"/g, "&quot;") + '" rel="noopener" style="display:inline-block;padding:10px 26px;background:#111;color:#fff;border-radius:999px;text-decoration:none;font-weight:700">شراء القالب</a>' +
       "</div>";
   }
